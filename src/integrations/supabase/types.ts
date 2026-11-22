@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      announcements: {
+        Row: {
+          id: boolean
+          image_path: string
+          updated_at: string
+        }
+        Insert: {
+          id?: boolean
+          image_path: string
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          image_path?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       contact_messages: {
         Row: {
           id: string

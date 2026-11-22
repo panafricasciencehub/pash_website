@@ -1,4 +1,4 @@
-import { useEffect, useState, FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Youtube, Save, Trash2, Pencil, LogOut } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,7 +58,7 @@ export default function Admin() {
   const [password, setPassword] = useState("");
   const [articles, setArticles] = useState<Article[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
-  const [viewTab, setViewTab] = useState<"articles" | "messages">("articles");
+  const [viewTab, setViewTab] = useState<"articles" | "messages" | "announcements">("articles");
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -66,17 +66,37 @@ export default function Admin() {
   const [submitting, setSubmitting] = useState(false);
   const [imageSource, setImageSource] = useState<"url" | "upload">("url");
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [announcementUrl, setAnnouncementUrl] = useState<string | null>(null);
+  const [announcementFile, setAnnouncementFile] = useState<File | null>(null);
+  const [uploadingAnnouncement, setUploadingAnnouncement] = useState(false);
+  const announcementInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (sessionStorage.getItem(STORAGE_KEY) === "1") setAuthed(true);
   }, []);
 
+  const loadAnnouncement = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("announcements")
+      .select("image_path")
+      .eq("id", true)
+      .maybeSingle();
+    if (error) {
+      toast({ title: "Error loading announcement", description: error.message, variant: "destructive" });
+      return;
+    }
+    setAnnouncementUrl(
+      data ? supabase.storage.from("images").getPublicUrl(data.image_path).data.publicUrl : null
+    );
+  }, [toast]);
+
   useEffect(() => {
     if (authed) {
       loadArticles();
       loadMessages();
+      loadAnnouncement();
     }
-  }, [authed]);
+  }, [authed, loadAnnouncement]);
 
   async function loadArticles() {
     const { data } = await supabase.from("articles").select("*").order("created_at", { ascending: false });
@@ -86,6 +106,58 @@ export default function Admin() {
   async function loadMessages() {
     const { data } = await supabase.from("contact_messages").select("*").order("created_at", { ascending: false });
     setMessages((data as Message[]) || []);
+  }
+
+  async function handleAnnouncementSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!announcementFile) {
+      toast({ title: "Choose an announcement image", variant: "destructive" });
+      return;
+    }
+    if (!announcementFile.type.startsWith("image/")) {
+      toast({ title: "Please choose an image file", variant: "destructive" });
+      return;
+    }
+
+    const extension = announcementFile.name.match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+    if (!extension) {
+      toast({ title: "The image file must have an extension", variant: "destructive" });
+      return;
+    }
+
+    setUploadingAnnouncement(true);
+    const newPath = `announcements/${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from("images")
+      .upload(newPath, announcementFile, { contentType: announcementFile.type });
+    if (uploadError) {
+      setUploadingAnnouncement(false);
+      toast({ title: "Error uploading announcement", description: uploadError.message, variant: "destructive" });
+      return;
+    }
+
+    const { error: saveError } = await supabase
+      .from("announcements")
+      .insert({ id: true, image_path: newPath, updated_at: new Date().toISOString() });
+    if (saveError) {
+      const { error: cleanupError } = await supabase.storage.from("images").remove([newPath]);
+      setUploadingAnnouncement(false);
+      toast({
+        title: "Error publishing announcement",
+        description: cleanupError
+          ? `${saveError.message}. The uploaded image could not be removed: ${cleanupError.message}`
+          : saveError.message,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setAnnouncementUrl(supabase.storage.from("images").getPublicUrl(newPath).data.publicUrl);
+    setAnnouncementFile(null);
+    if (announcementInputRef.current) announcementInputRef.current.value = "";
+
+    setUploadingAnnouncement(false);
+    toast({ title: "Announcement published" });
   }
 
   async function handleDeleteMessage(id: string) {
@@ -197,7 +269,7 @@ export default function Admin() {
     if (!confirm("Delete this article?")) return;
     const { error } = await supabase.from("articles").delete().eq("id", id);
     if (error) {
-      toast({ title: "Error deleting", variant: "destructive" });
+      toast({ title: "Error deleting article", description: error.message, variant: "destructive" });
       return;
     }
     toast({ title: "Article deleted" });
@@ -276,9 +348,55 @@ export default function Admin() {
             Messages
             {messages.length > 0 && <span className="text-xs bg-accent-emerald text-white px-2 py-1 rounded-full">{messages.length}</span>}
           </button>
+          <button
+            onClick={() => { setViewTab("announcements"); setShowForm(false); }}
+            className={`font-black text-xl transition-colors ${viewTab === "announcements" ? "text-foreground" : "text-muted-foreground hover:text-foreground/80"}`}
+          >
+            Announcements
+          </button>
         </div>
 
-        {viewTab === "messages" && !showForm ? (
+        {viewTab === "announcements" ? (
+          <section className="max-w-3xl mx-auto">
+            <h1 className="text-3xl font-black mb-2">Announcements</h1>
+            <p className="text-muted-foreground mb-8">
+              Publish an image to show a new announcement on the site.
+            </p>
+            {announcementUrl ? (
+              <div className="mb-8 p-4 bg-card rounded-2xl clean-border">
+                <p className="font-bold mb-3">Current announcement</p>
+                <img src={announcementUrl} alt="Current announcement" className="max-h-96 rounded-xl object-contain" />
+              </div>
+            ) : (
+              <p className="mb-8 p-4 bg-card rounded-2xl clean-border text-muted-foreground">
+                No announcement is published. Add one whenever you are ready.
+              </p>
+            )}
+            <form onSubmit={handleAnnouncementSubmit} className="p-6 bg-card rounded-2xl clean-border space-y-5">
+              <label className="block font-semibold">
+                New announcement image
+                <input
+                  ref={announcementInputRef}
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingAnnouncement}
+                  onChange={(e) => setAnnouncementFile(e.target.files?.[0] ?? null)}
+                  className="form-input mt-2"
+                />
+              </label>
+              {announcementFile && (
+                <p className="text-sm text-muted-foreground">{announcementFile.name}</p>
+              )}
+              <button
+                type="submit"
+                disabled={!announcementFile || uploadingAnnouncement}
+                className="px-5 py-3 rounded-xl bg-foreground text-background font-bold hover:opacity-90 transition disabled:opacity-50"
+              >
+                {uploadingAnnouncement ? "Publishing..." : "Publish announcement"}
+              </button>
+            </form>
+          </section>
+        ) : viewTab === "messages" && !showForm ? (
           <>
             <div className="flex items-center justify-between mb-8">
               <div>
@@ -339,14 +457,14 @@ export default function Admin() {
                 <p className="text-muted-foreground mb-4">No articles yet. Create your first one.</p>
               </div>
             ) : (
-              <div className="grid gap-4">
+              <div className="grid min-w-0 gap-4">
                 {articles.map((a) => (
                   <div
                     key={a.id}
-                    className="flex items-center gap-4 p-4 bg-card rounded-2xl clean-border"
+                    className="grid min-w-0 grid-cols-[5rem_minmax(0,1fr)_auto] items-center gap-4 p-4 bg-card rounded-2xl clean-border"
                   >
                     <img src={a.image_url} alt={a.title} className="w-20 h-20 rounded-xl object-cover" />
-                    <div className="flex-1 min-w-0">
+                    <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-xs font-bold uppercase tracking-wider text-accent-blue">
                           {a.category}
@@ -370,10 +488,12 @@ export default function Admin() {
                       </button>
                       <button
                         onClick={() => handleDelete(a.id)}
-                        className="p-2 rounded-lg hover:bg-destructive/10 text-destructive transition"
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-destructive/10 text-destructive transition"
                         title="Delete"
+                        aria-label={`Delete ${a.title}`}
                       >
                         <Trash2 className="w-4 h-4" />
+                        <span className="text-sm font-semibold">Delete</span>
                       </button>
                     </div>
                   </div>

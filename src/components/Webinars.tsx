@@ -1,6 +1,6 @@
+import { useEffect, useState } from 'react'
 import { Calendar, Target, Lightbulb, Clock } from 'lucide-react'
-import ann1 from '../assets/ann1 (1).jpeg'
-import ann2 from '../assets/ann1 (2).jpeg'
+import { supabase } from '@/integrations/supabase/client'
 import { ImageWithFallback } from './figma/ImageWithFallback'
 
 const webinars = [
@@ -70,6 +70,35 @@ const webinars = [
 ];
 
 export function Webinars() {
+  const [announcementImage, setAnnouncementImage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+
+    async function loadAnnouncement() {
+      const { data, error } = await supabase
+        .from('announcements')
+        .select('image_path')
+        .eq('id', true)
+        .maybeSingle()
+
+      if (!active) return
+      if (error) {
+        console.error('Could not load announcement', error)
+        return
+      }
+
+      setAnnouncementImage(
+        data ? supabase.storage.from('images').getPublicUrl(data.image_path).data.publicUrl : null
+      )
+    }
+
+    void loadAnnouncement()
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <section id="webinars" className="relative py-24 sm:py-32 bg-card/30 overflow-hidden">
       {/* Background decorations */}
@@ -118,17 +147,17 @@ export function Webinars() {
               </p>
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
-            {[ann1, ann2].map((imgSrc, idx) => (
-              <div key={idx} className="group relative rounded-3xl overflow-hidden bg-card shadow-lg hover:shadow-2xl transition-all duration-500">
-                <ImageWithFallback 
-                  src={imgSrc} 
-                  alt={`Announcement ${idx + 1}`} 
-                  className="w-full h-auto object-cover transform group-hover:scale-105 transition-transform duration-700" 
+          {announcementImage && (
+            <div className="max-w-4xl mx-auto">
+              <div className="group relative rounded-3xl overflow-hidden bg-card shadow-lg hover:shadow-2xl transition-all duration-500">
+                <ImageWithFallback
+                  src={announcementImage}
+                  alt="Latest announcement"
+                  className="w-full h-auto object-cover transform group-hover:scale-105 transition-transform duration-700"
                 />
               </div>
-            ))}
-          </div>
+            </div>
+          )}
         </div>
 
         {/* Timeline Grid */}
