@@ -20,7 +20,7 @@ export function Team() {
     },
     {
       name: "Mr. ISINDE EMMANUEL",
-      role: "Social Scientist & Director of Partnerships",
+      role: "Director & Head of Programmes",
       image: emmanuelphoto,
       articleLink: "https://www.panafricansciencehub.com/articles/5f7c15e9-7861-4b37-9ed7-ad31d52c8554", // Replace with actual article link
     },
@@ -37,7 +37,7 @@ export function Team() {
       articleLink: "https://www.panafricansciencehub.com/articles/e2d0252f-1c93-4dce-9a06-a21e5e1a2c64", // Replace with actual article link
     },
     {
-      name: "Mrs. AGABA JONNAH",
+      name: "Mr. Nengo Abel ",
       role: "Country Director Uganda",
       image: jonnahphoto,
       articleLink: "https://www.panafricansciencehub.com/articles/7affc86d-30db-4efd-ab95-41b476e2dbcb", // Replace with actual article link

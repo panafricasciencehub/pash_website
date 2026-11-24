@@ -8,6 +8,7 @@ import { Team } from './components/Team'
 import { Contact } from './components/Contact'
 import { Footer } from './components/Footer'
 import { Gallery } from './components/Gallery'
+import { CommunityNetwork } from './components/CommunityNetwork'
 
 export default function App() {
   return (
@@ -16,6 +17,7 @@ export default function App() {
         <section id="hero" aria-label="Hero section">
           <Hero />
         </section>
+        <CommunityNetwork />
         <section id="partners" aria-label="Partners section">
           <Partners />
         </section>
